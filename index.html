@@ -91,10 +91,10 @@
   .crew{column-count:2;column-gap:34px;margin-top:16px}
   .dept{break-inside:avoid;-webkit-column-break-inside:avoid;margin-bottom:16px}
   .dept .dh{font-size:10px;font-weight:800;letter-spacing:.14em;text-transform:uppercase;color:var(--accent2);border-bottom:1px solid var(--line);padding-bottom:4px;margin-bottom:3px}
-  .person{display:flex;align-items:baseline;gap:6px;padding:5px 0;border-bottom:1px solid var(--rule);font-size:12.5px;position:relative;padding-right:18px}
+  .person{display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 7px;padding:5px 0;border-bottom:1px solid var(--rule);font-size:12.5px;position:relative;padding-right:18px}
   .person .role{flex:0 0 auto;font-size:9px;letter-spacing:.04em;text-transform:uppercase;color:var(--muted);font-weight:700;white-space:nowrap}
-  .person .nm{flex:1 1 auto;min-width:0;font-weight:700;overflow-wrap:anywhere}
-  .person .ct{flex:0 0 auto;margin-left:auto;color:var(--accent2);text-align:right;white-space:nowrap;font-size:8.5px;letter-spacing:.01em}
+  .person .nm{flex:1 1 auto;min-width:45%;font-weight:700;overflow-wrap:break-word}
+  .person .ct{flex:0 1 auto;margin-left:auto;max-width:100%;color:var(--accent2);text-align:right;overflow-wrap:anywhere;font-size:8.5px;letter-spacing:.01em;line-height:1.3}
 
   .notes{margin-top:10px;font-size:13px;line-height:1.6;white-space:pre-wrap;overflow-wrap:anywhere}
   .credit{margin-top:20px;font-size:9px;letter-spacing:.05em;text-transform:uppercase;color:var(--muted);font-weight:700;text-align:center}
@@ -125,8 +125,9 @@
     .editnote,.toolbar,.linkbtn,footer,.del,.addbtn,.addrow,.afrow{display:none!important}
     body{background:#fff;padding:0} .wrap{max-width:none}
     .page{max-width:none;margin:0;border:none;border-radius:0;padding:0;background:#fff;font-size:11px}
-    .callbox .v{font-size:34px} .title{font-size:30px}
-    .sec-h{margin-top:24px} .srow{padding:8px 0} .dept{margin-bottom:14px}
+    .callbox .v{font-size:30px} .title{font-size:26px;margin:10px 0 2px}
+    .strip{margin-top:11px;padding:10px 0} .cond{margin-top:8px} .locs{margin-top:8px} .sched{margin-top:6px} .crew{margin-top:6px} .srow{padding:4px 0} .dept{margin-bottom:7px}
+    .sec-h{margin-top:12px;break-after:avoid;page-break-after:avoid}
     .dept,.srow,.person,.loc{break-inside:avoid}
     [contenteditable]:hover{box-shadow:none}
     [contenteditable][data-ph]:empty:before{content:""!important}
@@ -214,19 +215,26 @@ Talent: Jane Doe"></textarea>
     if(/wind|breez/.test(sky))return "wind";
     if(/cloud|overcast|fog|haze|mist/.test(sky))return "cloud";
     return "sun"; }
+  function isHosp(l){ return /hospital|medical|emergency|urgent care/i.test(l||"")||/\bER\b/.test(l||""); }
   function locIcon(label){ var l=(label||"").toLowerCase();
     if(/park/.test(l))return "parking";
-    if(/hospital|medical|er\b|urgent/.test(l))return "cross";
+    if(isHosp(label))return "cross";
     return "pin"; }
 
+  function showPanel(){ document.getElementById("sheet").style.display="none"; document.getElementById("panel").style.display="block"; }
+  function clearToPanel(){ data=null; document.getElementById("proj").value=""; document.getElementById("input").value=""; showPanel(); }
   function save(){
     try{
-      if(!data){ localStorage.setItem(LS,"null"); return; }
+      if(!data){ localStorage.setItem(LS,JSON.stringify({cleared:true,rev:Date.now(),tab:TABID})); return; }
       var cur=null; try{cur=JSON.parse(localStorage.getItem(LS)||"null");}catch(_){cur=null;}
-      if(cur && cur.project!==undefined && cur.rev && data.rev && cur.rev>data.rev && cur.tab!==TABID){
-        reloading=true; data=cur; if(document.getElementById("sheet").style.display!=="none") render(); reloading=false; return;
+      // another tab advanced or cleared since our last read: adopt it, never clobber a newer shoot
+      if(cur && cur.rev && data.rev && cur.rev>data.rev && cur.tab!==TABID){
+        reloading=true;
+        if(cur.cleared) clearToPanel();
+        else { data=cur; if(document.getElementById("sheet").style.display!=="none") render(); }
+        reloading=false; return;
       }
-      data.rev=(data.rev||0)+1; data.tab=TABID;
+      data.rev=Math.max((data.rev||0)+1, Date.now()); data.tab=TABID;
       localStorage.setItem(LS,JSON.stringify(data));
     }catch(e){}
   }
@@ -259,18 +267,19 @@ Talent: Jane Doe"></textarea>
   }
   function roleLead(s){ var low=s.toLowerCase(); for(var i=0;i<ROLE_ALL.length;i++){ var kw=ROLE_ALL[i][0]; if(low.indexOf(kw)===0 && (low.length===kw.length||/[^a-z]/.test(low.charAt(kw.length)))) return s.slice(0,kw.length); } return ""; }
   function parsePerson(line){
-    var phone=(line.match(/(\+?\d[\d\-\.\s()]{7,}\d)/)||[])[1]||"";
-    var email=(line.match(/[\w.\-]+@[\w\-]+\.[\w.\-]+/)||[])[0]||"";
+    var phone=(line.match(/(\(?\+?\d[\d\-.\s()]{6,}\d)/)||[])[1]||"";
+    var email=(line.match(/[\w.+\-]+@[\w\-]+\.[\w.\-]+/)||[])[0]||"";
     var contact=[phone.replace(/\s{2,}/g," ").trim(),email].filter(Boolean).join(" · ");
     var rest=line; if(phone)rest=rest.replace(phone,""); if(email)rest=rest.replace(email,"");
-    rest=rest.replace(/[·|,;]+\s*$/,"").replace(/^\s*[·|,;]+/,"").trim();
+    rest=rest.replace(/[·|,;]+\s*$/,"").replace(/^\s*[·|,;]+/,"").replace(/[\s,]*[-–—]\s*$/,"").trim();
     var role="",name="",ci=rest.indexOf(":");
     if(ci>-1){ role=rest.slice(0,ci).trim(); name=rest.slice(ci+1); }
     else { var parts=rest.split(/\s+[-–—]\s+/);
       if(parts.length>=2){ if(roleLead(parts[0])&&!roleLead(parts[1])){role=parts[0];name=parts.slice(1).join(" ");} else if(roleLead(parts[1])){name=parts[0];role=parts[1];} else {name=parts[0];role=parts.slice(1).join(" ");} }
       else { var rl=roleLead(rest); if(rl){role=rl;name=rest.slice(rl.length);} else {name=rest;} } }
-    name=name.replace(/^[,\s:]+|[,\s]+$/g,"").trim();
-    return {role:titlecase(role.trim()),name:name,contact:contact,dept:deptOf(role)};
+    role=role.replace(/^[\s,:–—-]+|[\s,:–—-]+$/g,"").trim();
+    name=name.replace(/^[,\s:–—-]+|[,\s–—-]+$/g,"").trim();
+    return {role:titlecase(role),name:name,contact:contact,dept:deptOf(role)};
   }
   function parseCond(s){
     var c={sky:"",temp:"",sunrise:"",sunset:""};
@@ -283,7 +292,7 @@ Talent: Jane Doe"></textarea>
 
   function parse(proj,text){
     var d={project:proj||"Untitled shoot",event:"CALL SHEET",date:"",call:"",wrap:"",cond:{sky:"",temp:"",sunrise:"",sunset:""},locations:[],depts:[],schedule:[],notes:""};
-    var condRaw="", dmap={}, notes=[];
+    var condRaw="", srise="", sset="", dmap={}, notes=[], TH=/^(\d{1,2}(?::\d{2})?(?:\s*[-–—]\s*\d{1,2}(?::\d{2})?)?(?:\s*(?:[ap]\.?m\.?|[ap])(?![a-z]))?)/i;
     function dept(n){ if(!dmap[n]){var o={name:n,people:[]};dmap[n]=o;d.depts.push(o);} return dmap[n]; }
     var section="";
     text.split(/\n/).forEach(function(raw){
@@ -298,26 +307,31 @@ Talent: Jane Doe"></textarea>
         return;
       }
       var kv=line.match(/^([A-Za-z][A-Za-z \/&]*?):\s*(.+)$/);
-      if(kv){ var key=kv[1].trim().toLowerCase(), val=kv[2].trim();
+      if(kv && section===""){ var key=kv[1].trim().toLowerCase(), val=kv[2].trim();
         if(/^date$/.test(key)){ d.date=val; return; }
         if(/^(general call|crew call|call time|call)$/.test(key)){ d.call=normClock(val); return; }
         if(/^(wrap|wrap time|est wrap|estimated wrap)$/.test(key)){ d.wrap=normClock(val); return; }
-        if(/^(conditions|weather|sun|sunrise\/sunset|sunrise|sunset|forecast)$/.test(key)){ condRaw+=" "+val; return; }
+        if(/^sunrise$/.test(key)){ srise=val; return; }
+        if(/^sunset$/.test(key)){ sset=val; return; }
+        if(/^(conditions|weather|sun|sunrise\/sunset|forecast)$/.test(key)){ condRaw+=" "+val; return; }
       }
       if(section==="notes"){ notes.push(line); return; }
       if(section==="locations" || (!section && kv && LOCWORD.test(kv[1].trim()))){
         if(kv){ d.locations.push({label:titlecase(kv[1].trim()),value:kv[2].trim()}); } else { d.locations.push({label:"Location",value:line}); }
         return;
       }
-      if(section==="schedule" || (!section && /^\d{1,2}(?::\d{2})?\s*(?:[ap]\.?m?\.?|[ap])\b/i.test(line)) || (!section && /^\d{1,2}:\d{2}\b/.test(line))){
-        var t2=line.match(/^(\d{1,2}(?::\d{2})?\s*(?:[ap]\.?m?\.?|[ap])?)\s*(?:[-–—:]\s*)?(.*)$/i);
-        if(t2 && t2[2]){ d.schedule.push({sid:uid(),time:normClock(t2[1]),desc:t2[2].trim()}); } else { d.schedule.push({sid:uid(),time:"",desc:line}); }
+      if(section==="schedule" || (!section && (/^\d{1,2}:\d{2}\b/.test(line) || /^\d{1,2}\s*[ap]m?\b/i.test(line) || /^\d{1,2}(?::\d{2})?\s*[-–—]\s*\d/.test(line)))){
+        var m2=line.match(TH);
+        if(m2 && m2[1] && m2[1].length<line.length){ var rest=line.slice(m2[1].length).replace(/^\s*[-–—:]\s*/,"").trim(); d.schedule.push({sid:uid(),time:normClock(m2[1].trim()),desc:rest}); }
+        else { d.schedule.push({sid:uid(),time:"",desc:line}); }
         return;
       }
       var p=parsePerson(line);
       dept(p.dept).people.push({sid:uid(),role:p.role,name:p.name,contact:p.contact});
     });
     d.cond=parseCond(condRaw);
+    if(srise) d.cond.sunrise=normClock(srise);
+    if(sset) d.cond.sunset=normClock(sset);
     d.notes=notes.join("\n");
     d.depts.sort(function(a,b){return (DEPT_ORDER[a.name]==null?50:DEPT_ORDER[a.name])-(DEPT_ORDER[b.name]==null?50:DEPT_ORDER[b.name]);});
     return d;
@@ -400,7 +414,7 @@ Talent: Jane Doe"></textarea>
   function wmo(c){ c=+c; if(c===0)return "Clear"; if(c<=2)return "Partly cloudy"; if(c===3)return "Overcast"; if(c<=48)return "Fog"; if(c<=57)return "Drizzle"; if(c<=67)return "Rain"; if(c<=77)return "Snow"; if(c<=82)return "Rain showers"; if(c<=86)return "Snow showers"; return "Thunderstorm"; }
   function fmtISOtime(iso){ if(!iso)return ""; var t=iso.slice(11,16), p=t.split(":"), h=+p[0], m=p[1]; if(isNaN(h))return ""; var ap=h<12?"a":"p", hh=h%12; if(hh===0)hh=12; return hh+":"+m+ap; }
   function hav(a,b,c,d){ var R=3958.8, rad=Math.PI/180; var dLat=(c-a)*rad, dLon=(d-b)*rad; var s=Math.sin(dLat/2)*Math.sin(dLat/2)+Math.cos(a*rad)*Math.cos(c*rad)*Math.sin(dLon/2)*Math.sin(dLon/2); return R*2*Math.atan2(Math.sqrt(s),Math.sqrt(1-s)); }
-  function setHospital(val){ for(var i=0;i<data.locations.length;i++){ if(/hospital|medical|er\b|urgent/i.test(data.locations[i].label)){ data.locations[i].value=val; return; } } data.locations.push({label:"Nearest hospital",value:val}); }
+  function setHospital(val){ for(var i=0;i<data.locations.length;i++){ if(isHosp(data.locations[i].label)){ data.locations[i].value=val; return; } } data.locations.push({label:"Nearest hospital",value:val}); }
   function fetchJSON(url,opts,ms){ opts=opts||{}; var ctl=new AbortController(); opts.signal=ctl.signal; var to=setTimeout(function(){ctl.abort();},ms||12000);
     return fetch(url,opts).then(function(r){ clearTimeout(to); if(!r.ok) throw new Error("HTTP "+r.status); return r.json(); },function(e){ clearTimeout(to); throw e; }); }
   function overpassHospital(lat,lon){
@@ -413,9 +427,8 @@ Talent: Jane Doe"></textarea>
   function autofill(btn){
     if(!data.cond) data.cond={sky:"",temp:"",sunrise:"",sunset:""};
     var setLoc=null; for(var i=0;i<data.locations.length;i++){ if(/^(set|location|loc|basecamp|base camp|holding)/i.test(data.locations[i].label)){ setLoc=data.locations[i]; break; } }
-    if(!setLoc) setLoc=data.locations[0];
-    var q=setLoc&&setLoc.value;
-    if(!q){ afStatus("Add a Set location first, then try again.","err"); return; }
+    var q=setLoc&&setLoc.value&&setLoc.value.trim();
+    if(!q){ afStatus("Add a labeled Set location first (e.g. \u201cSet: address\u201d), then try again.","err"); return; }
     var dateISO=toISO(data.date), gotW=false, gotH=false, lat, lon;
     btn.disabled=true; btn.textContent="Fetching…"; afStatus("Finding "+q+"\u2026");
     fetchJSON("https://nominatim.openstreetmap.org/search?format=json&limit=1&q="+encodeURIComponent(q),{headers:{Accept:"application/json"}},12000)
@@ -438,8 +451,12 @@ Talent: Jane Doe"></textarea>
   document.getElementById("sheet").addEventListener("focusout",function(e){
     if(reloading) return;
     var el=e.target; if(!el.dataset||!el.isContentEditable) return;
-    if(pendingReload){ var cc=pendingReload; pendingReload=null; reloading=true; data=cc; render(); reloading=false; return; }
-    var val=el.textContent.replace(/\u00a0/g," ").replace(/\s+$/,"").trim(), ds=el.dataset;
+    var ds=el.dataset;
+    var val=(ds.top==="notes")?(el.innerText||"").replace(/\u00a0/g," ").replace(/\s+$/,""):el.textContent.replace(/\u00a0/g," ").replace(/\s+$/,"").trim();
+    if(pendingReload){ data=pendingReload; pendingReload=null; reloading=true;
+      if(ds.top==="notes")data.notes=val; else if(ds.top==="call")data.call=val; else if(ds.top==="wrap")data.wrap=val; else if(ds.top==="date"||ds.top==="date2")data.date=val; else if(ds.top==="event")data.event=val; else if(ds.top==="project")data.project=val||"Untitled shoot"; else if(ds.cond!==undefined&&data.cond)data.cond[ds.cond]=(ds.cond==="sunrise"||ds.cond==="sunset")?normClock(val):val;
+      render(); reloading=false; save(); return;
+    }
     if(ds.cond!==undefined){ data.cond[ds.cond]= ds.cond==="sunrise"||ds.cond==="sunset" ? normClock(val) : val; save(); if(ds.cond==="sky") render(); return; }
     if(ds.top!==undefined){
       if(ds.top==="project")data.project=val||"Untitled shoot";
@@ -476,7 +493,7 @@ Talent: Jane Doe"></textarea>
     if(data && !buildArmed){ buildArmed=true; self.textContent="Tap again to rebuild (replaces edits)"; buildT=setTimeout(function(){buildArmed=false;self.textContent="Build my call sheet";},3500); return; }
     clearTimeout(buildT); buildArmed=false; self.textContent="Build my call sheet";
     var parsed=parse(proj,text);
-    if(!parsed.depts.length && !parsed.schedule.length && !parsed.locations.length){ var ta=document.getElementById("input"); ta.style.borderColor="var(--accent)"; setTimeout(function(){ta.style.borderColor="";},1500); return; }
+    if(!parsed.depts.length && !parsed.schedule.length && !parsed.locations.length){ var ta=document.getElementById("input"); ta.style.borderColor="var(--accent)"; self.textContent="Add a person, location or schedule row first"; setTimeout(function(){ta.style.borderColor="";self.textContent="Build my call sheet";},2400); return; }
     parsed.raw=text; parsed.rev=(data&&data.rev)||0; data=parsed; save(); showSheet(); window.scrollTo({top:0,behavior:"smooth"});
   });
   document.getElementById("example").addEventListener("click",function(){
@@ -487,21 +504,29 @@ Talent: Jane Doe"></textarea>
   document.getElementById("edit").addEventListener("click",function(){ document.getElementById("sheet").style.display="none"; document.getElementById("panel").style.display="block"; document.getElementById("proj").value=(data&&data.project!=="Untitled shoot")?data.project:""; document.getElementById("input").value=(data&&data.raw)||""; window.scrollTo({top:0}); });
   document.getElementById("print").addEventListener("click",function(){window.print();});
   var armed=false,t=null;
-  document.getElementById("reset").addEventListener("click",function(){var b=this;if(!armed){armed=true;b.textContent="Tap again to clear";b.style.color="var(--accent)";b.style.borderColor="var(--accent)";t=setTimeout(function(){armed=false;b.textContent="Reset";b.style.color="";b.style.borderColor="";},2500);return;}clearTimeout(t);armed=false;b.textContent="Reset";b.style.color="";b.style.borderColor="";data=null;try{localStorage.removeItem(LS);}catch(e){}document.getElementById("proj").value="";document.getElementById("input").value="";document.getElementById("sheet").style.display="none";document.getElementById("panel").style.display="block";window.scrollTo({top:0});});
+  document.getElementById("reset").addEventListener("click",function(){var b=this;if(!armed){armed=true;b.textContent="Tap again to clear";b.style.color="var(--accent)";b.style.borderColor="var(--accent)";t=setTimeout(function(){armed=false;b.textContent="Reset";b.style.color="";b.style.borderColor="";},2500);return;}clearTimeout(t);armed=false;b.textContent="Reset";b.style.color="";b.style.borderColor="";try{localStorage.setItem(LS,JSON.stringify({cleared:true,rev:Date.now(),tab:TABID}));}catch(e){}clearToPanel();window.scrollTo({top:0});});
 
   function showSheet(){ document.getElementById("panel").style.display="none"; document.getElementById("sheet").style.display="block"; render(); }
 
   window.addEventListener("storage",function(e){
     if(e.key!==LS) return;
     var cur=null; try{cur=JSON.parse(e.newValue||"null");}catch(_){cur=null;}
-    if(!cur||cur.project===undefined) return;
+    if(!cur) return;
+    if(cur.cleared){ if(!data || !data.rev || (cur.rev && cur.rev>data.rev)){ reloading=true; clearToPanel(); reloading=false; } return; }
+    if(cur.project===undefined) return;
     if(data && data.rev && cur.rev && cur.rev<=data.rev) return;
-    if(document.getElementById("sheet").style.display==="none"){ data=cur; return; }
+    if(document.getElementById("sheet").style.display==="none"){
+      var untouched=document.getElementById("input").value.trim()===((data&&data.raw)||"").trim();
+      data=cur;
+      if(untouched){ document.getElementById("proj").value=(cur.project&&cur.project!=="Untitled shoot")?cur.project:""; document.getElementById("input").value=cur.raw||""; }
+      return;
+    }
     var ae=document.activeElement; if(ae && ae.isContentEditable){ pendingReload=cur; return; }
     reloading=true; data=cur; render(); reloading=false;
   });
 
   data=load();
+  if(data && data.cleared) data=null;
   if(data && data.project!==undefined && (data.depts&&data.depts.length || data.schedule&&data.schedule.length || data.locations&&data.locations.length)){ showSheet(); } else { data=null; }
 })();
 </script>
