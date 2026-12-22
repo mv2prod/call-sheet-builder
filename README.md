@@ -2,7 +2,7 @@
 
 Type your shoot day the way you'd text it to the crew. Get a clean, one-page call sheet you can edit line by line, print, or save to PDF — call times, conditions (as weather / sunrise / sunset icons), locations, a time-led schedule, and crew grouped by department.
 
-**[→ Open the tool](https://mv2prod.github.io/call-sheet-builder/)** · Free · Works offline · No sign-up · Nothing leaves your device.
+**[→ Open the tool](https://mv2prod.github.io/call-sheet-builder/)** · Free · No sign-up · Works offline (with one optional online auto-fill).
 
 A free tool from [MV2 Productions](https://mv2prod.co). Built with Claude.
 
@@ -15,7 +15,8 @@ A free tool from [MV2 Productions](https://mv2prod.co). Built with Claude.
 - **Conditions as icons** — weather + temp, sunrise, sunset.
 - **Fully editable** — tap any field to fix it, add or delete rows, add departments.
 - **One-page, US-Letter** — prints and exports to PDF cleanly; empty fields print blank.
-- **Private + offline** — everything is stored in your browser (`localStorage`); no account, no server.
+- **Optional Auto-fill** — one button pulls real **weather + sunrise/sunset** for your date and the **nearest hospital** for your Set location ([Open-Meteo](https://open-meteo.com) + [OpenStreetMap](https://www.openstreetmap.org)). It's opt-in; the manual, offline entry stays the default.
+- **Private + offline by default** — everything is stored in your browser (`localStorage`); no account, no server. The only time anything leaves your device is if you tap **Auto-fill**, which sends your date + Set location to those two services.
 
 ## How to type it
 

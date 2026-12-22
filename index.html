@@ -98,6 +98,11 @@
 
   .notes{margin-top:10px;font-size:13px;line-height:1.6;white-space:pre-wrap;overflow-wrap:anywhere}
   .credit{margin-top:20px;font-size:9px;letter-spacing:.05em;text-transform:uppercase;color:var(--muted);font-weight:700;text-align:center}
+  .afrow{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;margin-top:16px}
+  .autofill{background:none;border:1px solid var(--accent);color:var(--accent);border-radius:30px;padding:8px 16px;font-size:12.5px;font-weight:700;cursor:pointer}
+  .autofill:hover{background:var(--accent);color:#fff} .autofill:disabled{opacity:.55;cursor:default}
+  .afnote{font-size:10px;letter-spacing:.03em;text-transform:uppercase;color:var(--muted);font-weight:700;max-width:52ch;line-height:1.5}
+  .afnote.ok{color:var(--accent2)} .afnote.err{color:var(--accent)}
 
   .del{width:22px;height:22px;border-radius:50%;border:1px solid var(--line);background:var(--page);color:var(--muted);font-size:11px;line-height:1;opacity:.55;flex:0 0 auto}
   .del:hover{opacity:1;border-color:var(--accent);color:var(--accent)}
@@ -117,7 +122,7 @@
   @media(max-width:420px){ .locs{grid-template-columns:1fr} }
   @page{size:letter;margin:0.45in}
   @media print{
-    .editnote,.toolbar,.linkbtn,footer,.del,.addbtn,.addrow{display:none!important}
+    .editnote,.toolbar,.linkbtn,footer,.del,.addbtn,.addrow,.afrow{display:none!important}
     body{background:#fff;padding:0} .wrap{max-width:none}
     .page{max-width:none;margin:0;border:none;border-radius:0;padding:0;background:#fff;font-size:11px}
     .callbox .v{font-size:34px} .title{font-size:30px}
@@ -343,6 +348,7 @@ Talent: Jane Doe"></textarea>
        '<span class="chip">'+ic("sunrise")+'<span'+ce({cond:"sunrise"})+' data-ph="sunrise">'+esc(c.sunrise||"")+'</span></span>'+
        '<span class="chip">'+ic("sunset")+'<span'+ce({cond:"sunset"})+' data-ph="sunset">'+esc(c.sunset||"")+'</span></span>'+
        '</div>';
+    h+='<div class="afrow"><button class="autofill" data-autofill>\u2728 Auto-fill weather + nearest hospital</button><span class="afnote" id="afnote">Optional \u00b7 fetches real weather, sunrise/sunset and the nearest hospital for your date + set location (Open-Meteo + OpenStreetMap). Everything else stays offline.</span></div>';
     // locations
     h+='<div class="sec-h">'+ic("pin")+'<span>Locations</span><span class="fill"></span></div><div class="locs">';
     data.locations.forEach(function(l,i){
@@ -381,6 +387,54 @@ Talent: Jane Doe"></textarea>
   }
   function updateSub(){ var crew=0; data.depts.forEach(function(x){crew+=x.people.length;}); var s=document.querySelector(".subn"); if(s) s.innerHTML='<b>'+crew+' crew</b> · '+data.schedule.length+' schedule item'+(data.schedule.length===1?"":"s")+' · '+data.locations.length+' location'+(data.locations.length===1?"":"s"); }
 
+  // ---- optional online enrichment (opt-in; offline core stays the default) ----
+  function afStatus(msg,cls){ var n=document.getElementById("afnote"); if(n){ n.textContent=msg; n.className="afnote"+(cls?" "+cls:""); } }
+  function toISO(dateStr){
+    var s=(dateStr||"").replace(/^[A-Za-z]+,?\s*/,"").trim(); if(!s) return "";
+    var now=new Date(), y=now.getFullYear();
+    var d=new Date(s+" "+y); if(isNaN(d)) d=new Date(dateStr);
+    if(isNaN(d)) return "";
+    if(d < new Date(now.getTime()-75*864e5)){ var d2=new Date(s+" "+(y+1)); if(!isNaN(d2)) d=d2; }
+    return isNaN(d)?"":d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0");
+  }
+  function wmo(c){ c=+c; if(c===0)return "Clear"; if(c<=2)return "Partly cloudy"; if(c===3)return "Overcast"; if(c<=48)return "Fog"; if(c<=57)return "Drizzle"; if(c<=67)return "Rain"; if(c<=77)return "Snow"; if(c<=82)return "Rain showers"; if(c<=86)return "Snow showers"; return "Thunderstorm"; }
+  function fmtISOtime(iso){ if(!iso)return ""; var t=iso.slice(11,16), p=t.split(":"), h=+p[0], m=p[1]; if(isNaN(h))return ""; var ap=h<12?"a":"p", hh=h%12; if(hh===0)hh=12; return hh+":"+m+ap; }
+  function hav(a,b,c,d){ var R=3958.8, rad=Math.PI/180; var dLat=(c-a)*rad, dLon=(d-b)*rad; var s=Math.sin(dLat/2)*Math.sin(dLat/2)+Math.cos(a*rad)*Math.cos(c*rad)*Math.sin(dLon/2)*Math.sin(dLon/2); return R*2*Math.atan2(Math.sqrt(s),Math.sqrt(1-s)); }
+  function setHospital(val){ for(var i=0;i<data.locations.length;i++){ if(/hospital|medical|er\b|urgent/i.test(data.locations[i].label)){ data.locations[i].value=val; return; } } data.locations.push({label:"Nearest hospital",value:val}); }
+  function fetchJSON(url,opts,ms){ opts=opts||{}; var ctl=new AbortController(); opts.signal=ctl.signal; var to=setTimeout(function(){ctl.abort();},ms||12000);
+    return fetch(url,opts).then(function(r){ clearTimeout(to); if(!r.ok) throw new Error("HTTP "+r.status); return r.json(); },function(e){ clearTimeout(to); throw e; }); }
+  function overpassHospital(lat,lon){
+    var oq="[out:json][timeout:15];(node[\"amenity\"=\"hospital\"](around:16000,"+lat+","+lon+");way[\"amenity\"=\"hospital\"](around:16000,"+lat+","+lon+"););out center tags;";
+    var body="data="+encodeURIComponent(oq);
+    var eps=["https://overpass-api.de/api/interpreter","https://overpass.kumi.systems/api/interpreter"];
+    function tryEp(i){ if(i>=eps.length) return Promise.resolve(null); return fetchJSON(eps[i],{method:"POST",body:body},18000).then(function(o){ return (o&&o.elements)?o:tryEp(i+1); },function(){ return tryEp(i+1); }); }
+    return tryEp(0);
+  }
+  function autofill(btn){
+    if(!data.cond) data.cond={sky:"",temp:"",sunrise:"",sunset:""};
+    var setLoc=null; for(var i=0;i<data.locations.length;i++){ if(/^(set|location|loc|basecamp|base camp|holding)/i.test(data.locations[i].label)){ setLoc=data.locations[i]; break; } }
+    if(!setLoc) setLoc=data.locations[0];
+    var q=setLoc&&setLoc.value;
+    if(!q){ afStatus("Add a Set location first, then try again.","err"); return; }
+    var dateISO=toISO(data.date), gotW=false, gotH=false, lat, lon;
+    btn.disabled=true; btn.textContent="Fetching…"; afStatus("Finding "+q+"\u2026");
+    fetchJSON("https://nominatim.openstreetmap.org/search?format=json&limit=1&q="+encodeURIComponent(q),{headers:{Accept:"application/json"}},12000)
+      .then(function(g){ if(!g||!g.length) throw new Error("location not found"); lat=+g[0].lat; lon=+g[0].lon;
+        afStatus("Found it. Pulling weather + nearest hospital\u2026");
+        var wJob = dateISO
+          ? fetchJSON("https://api.open-meteo.com/v1/forecast?latitude="+lat+"&longitude="+lon+"&daily=weathercode,temperature_2m_max,sunrise,sunset&timezone=auto&temperature_unit=fahrenheit&start_date="+dateISO+"&end_date="+dateISO,null,12000)
+              .then(function(w){ var dd=w&&w.daily; if(dd&&dd.time&&dd.time.length){ if(dd.weathercode)data.cond.sky=wmo(dd.weathercode[0]); if(dd.temperature_2m_max&&dd.temperature_2m_max[0]!=null)data.cond.temp=Math.round(dd.temperature_2m_max[0])+"\u00b0"; if(dd.sunrise)data.cond.sunrise=fmtISOtime(dd.sunrise[0]); if(dd.sunset)data.cond.sunset=fmtISOtime(dd.sunset[0]); gotW=true; } },function(){})
+          : Promise.resolve();
+        var hJob = overpassHospital(lat,lon).then(function(o){ if(!o) return; var best=null,bd=1e9; (o.elements||[]).forEach(function(el){ var la=el.lat!=null?el.lat:(el.center&&el.center.lat), lo=el.lon!=null?el.lon:(el.center&&el.center.lon); if(la==null)return; var dist=hav(lat,lon,la,lo); if(dist<bd){bd=dist;best=el;} }); if(best){ var tg=best.tags||{}, addr=[tg["addr:housenumber"],tg["addr:street"]].filter(Boolean).join(" "), city=tg["addr:city"]||"", nm=tg.name||"Hospital"; setHospital(nm+(addr?", "+addr:"")+(city?", "+city:"")+" \u00b7 "+bd.toFixed(1)+" mi"); gotH=true; } },function(){});
+        return Promise.all([wJob,hJob]);
+      })
+      .then(function(){ save(); render();
+        var parts=[]; if(gotW)parts.push("weather + sun"); if(gotH)parts.push("nearest hospital");
+        if(parts.length) afStatus("Filled "+parts.join(" and ")+" from Open-Meteo + OpenStreetMap."+(!dateISO?" Add a Date for weather.":""),"ok");
+        else afStatus(dateISO?"Located it, but weather/hospital didn't come back right now \u2014 fill those in manually.":"Located it; add a Date to pull weather. No hospital found nearby.","err");
+      },function(e){ render(); afStatus("Couldn't fetch ("+((e&&e.message)||"network")+"). Fill it in manually.","err"); });
+  }
+
   document.getElementById("sheet").addEventListener("focusout",function(e){
     if(reloading) return;
     var el=e.target; if(!el.dataset||!el.isContentEditable) return;
@@ -404,6 +458,7 @@ Talent: Jane Doe"></textarea>
 
   document.getElementById("sheet").addEventListener("click",function(e){
     var t=e.target,b;
+    if((b=t.closest("[data-autofill]"))){ autofill(b); return; }
     if((b=t.closest("[data-addloc]"))){ data.locations.push({label:"",value:""}); save(); render(); return; }
     if((b=t.closest("[data-delloc]"))){ data.locations.splice(+b.dataset.delloc,1); save(); render(); return; }
     if((b=t.closest("[data-addp]"))){ data.depts[+b.dataset.addp].people.push({sid:uid(),role:"",name:"",contact:""}); save(); render(); return; }
