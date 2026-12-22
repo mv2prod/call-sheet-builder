@@ -39,7 +39,15 @@ Build the example (click "Load an example"), then also try:
 - At 320px and 390px wide: no horizontal scrolling; crew collapses to one column; everything legible and tappable.
 - Build a big day: 3 departments of 6 people each, 15 schedule rows, 5 locations, long names and long notes. Does anything overflow, misalign, or break?
 
-## 7 · Empty / junk input
+## 7 · Optional Auto-fill (online enrichment)
+There's a "✨ Auto-fill weather + nearest hospital" button above Locations. It's opt-in; the rest of the tool is offline.
+- With a real Set location (e.g. the example's Charlotte address) and a Date **within ~16 days**, click it. Expected: the conditions chips update with real weather + temp + sunrise/sunset, and a "Nearest hospital" location is added/updated with a name/address + distance. A clear status note should report what it filled.
+- Remove the Date and click again → it should still try the hospital and tell you to add a Date for weather. Remove the Set location → it should ask you to add one, not crash.
+- Use a nonsense location (`asdfghjkl`) → it should fail gracefully with a "couldn't fetch / fill manually" message, **never hang**.
+- Confirm it never blocks the UI: the button says "Fetching…" then resolves; nothing freezes. Note if any call takes more than ~20s or spins forever (the hospital source, Overpass, is sometimes overloaded — a graceful failure is fine, a hang is not).
+- Confirm the Auto-fill button and its note do **not** appear in the printed/PDF output.
+
+## 8 · Empty / junk input
 - Build with an empty textarea → it should prompt for input, not crash.
 - Lines that are just a `#` heading with nothing under it, blank lines, emoji, trailing commas — handled gracefully?
 
