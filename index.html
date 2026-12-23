@@ -348,8 +348,7 @@ Talent: Jane Doe"></textarea>
     var h='<div class="page" id="cs-top">';
     // header
     h+='<div class="cs-head"><div class="wm"><span class="serif" style="font-weight:400">Call Sheet</span></div>'+
-       '<div class="rt"><div class="ev"'+ce({top:"event"})+'>'+esc(data.event||"CALL SHEET")+'</div>'+
-       '<div class="dt"'+ce({top:"date"})+' data-ph="date">'+esc(data.date||"")+'</div></div></div>';
+       '<div class="rt"><div class="dt"'+ce({top:"date"})+' data-ph="date">'+esc(data.date||"")+'</div></div></div>';
     h+='<div class="title"'+ce({top:"project"})+'>'+esc((data.project||"Untitled").toUpperCase())+'</div>';
     h+='<div class="subn"><b>'+crew+' crew</b> · '+data.schedule.length+' schedule item'+(data.schedule.length===1?"":"s")+' · '+data.locations.length+' location'+(data.locations.length===1?"":"s")+'</div>';
     // strip
