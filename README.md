@@ -23,7 +23,7 @@ A free tool from [MV2 Productions](https://mv2prod.co). Built with Claude.
 Top lines (anywhere):
 
 ```
-Date: Saturday, January 10
+Date: Saturday, January 9
 General call: 7:00 AM
 Wrap: 6:00 PM
 Conditions: Sunny, 54°F · Sunrise 7:34a / Sunset 5:28p
